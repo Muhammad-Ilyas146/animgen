@@ -1,0 +1,133 @@
+name: generate
+
+# Real runs of the full pipeline on GitHub's CPU runners (no GPU needed, just patience).
+#   keyframes: one job per storyboard -> baseline + LoRA keyframes + scores
+#   animate:   one job per shot of the demo storyboard -> Text2Video-Zero frames
+#   film:      joins the shots into one film and scores how stable each clip is
+on:
+  workflow_dispatch:
+    inputs:
+      storyboards:
+        description: "Storyboards to score (comma-separated ids, or 'all')"
+        default: "all"
+      demo:
+        description: "Storyboard to animate"
+        default: "sb02_fox"
+      size:
+        default: "512"
+      steps:
+        default: "25"
+      lora_steps:
+        default: "400"
+      frames:
+        default: "8"
+      animate:
+        type: boolean
+        default: true
+
+env:
+  ARGS: >-
+    --size ${{ inputs.size }} --steps ${{ inputs.steps }} --lora-steps ${{ inputs.lora_steps }}
+    --frames ${{ inputs.frames }} --refs 8 --keep 4 --threads 4
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      storyboards: ${{ steps.p.outputs.storyboards }}
+      shots: ${{ steps.p.outputs.shots }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          want = "${{ inputs.storyboards }}"
+          ids = sorted(p.stem for p in pathlib.Path("eval/test_storyboards").glob("sb*.json"))
+          if want != "all":
+              ids = [s.strip() for s in want.split(",") if s.strip()]
+          sb = json.load(open(f"eval/test_storyboards/${{ inputs.demo }}.json"))
+          shots = [s["id"] for sc in sb["scenes"] for s in sc["shots"]]
+          print("storyboards=" + json.dumps(ids))
+          print("shots=" + json.dumps(shots))
+          EOF
+
+  keyframes:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        sb: ${{ fromJson(needs.plan.outputs.storyboards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . diffusers transformers peft accelerate safetensors imageio imageio-ffmpeg
+      - run: python -m animgen.pipeline --storyboard eval/test_storyboards/${{ matrix.sb }}.json --out out/${{ matrix.sb }} --stages plain,lora,eval $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyframes-${{ matrix.sb }}
+          path: out/${{ matrix.sb }}
+
+  animate:
+    needs: [plan, keyframes]
+    if: ${{ inputs.animate && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: ${{ fromJson(needs.plan.outputs.shots) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . diffusers transformers peft accelerate safetensors imageio imageio-ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          name: keyframes-${{ inputs.demo }}
+          path: out/${{ inputs.demo }}
+      - run: python -m animgen.pipeline --storyboard eval/test_storyboards/${{ inputs.demo }}.json --out out/${{ inputs.demo }} --stages animate --anim-shots ${{ matrix.shot }} $ARGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anim-${{ matrix.shot }}
+          path: out/${{ inputs.demo }}/anim/${{ matrix.shot }}
+
+  film:
+    needs: animate
+    if: ${{ inputs.animate && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . diffusers transformers peft accelerate safetensors imageio imageio-ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          name: keyframes-${{ inputs.demo }}
+          path: out/${{ inputs.demo }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: anim-*
+          path: anim
+      - run: |
+          mkdir -p out/${{ inputs.demo }}/anim
+          for d in anim/anim-*; do cp -r "$d" "out/${{ inputs.demo }}/anim/${d#anim/anim-}"; done
+          python -m animgen.pipeline --storyboard eval/test_storyboards/${{ inputs.demo }}.json --out out/${{ inputs.demo }} --stages animate $ARGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ inputs.demo }}
+          path: |
+            out/${{ inputs.demo }}/anim/film.mp4
+            out/${{ inputs.demo }}/anim/film.gif
+            out/${{ inputs.demo }}/metrics.json
