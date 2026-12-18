@@ -1,8 +1,13 @@
 [project]
 name = "animgen"
 version = "0.1.0"
+description = "Text story idea -> storyboard -> consistent-character keyframes -> short animation"
 requires-python = ">=3.10"
-dependencies = ["pyyaml"]
+dependencies = ["pyyaml", "pydantic>=2", "numpy", "pillow"]
+
+[project.optional-dependencies]
+gen = ["torch", "diffusers", "transformers", "accelerate", "google-genai", "pandas"]
+dev = ["pytest"]
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -10,3 +15,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

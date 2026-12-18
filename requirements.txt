@@ -1,1 +1,16 @@
+# Core (storyboard schema, layout templates, tests)
 pyyaml
+pydantic>=2
+numpy
+pillow
+
+# Generation and evaluation (GPU runtime, e.g. Colab T4)
+torch
+diffusers
+transformers
+accelerate
+google-genai
+pandas
+
+# Tests
+pytest
