@@ -3,6 +3,7 @@ LoRA method (triggers + adapters), so the two differ only in what is being teste
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import torch
@@ -39,8 +40,10 @@ def render_keyframes(pipe, sb, out_dir, triggers=None, on_shot=None, base_seed=4
         if on_shot:
             on_shot(shot)
         g = torch.Generator(gen_device).manual_seed(seed)
+        t0 = time.time()
         img = pipe(prompt, negative_prompt=NEGATIVE_PROMPT, num_inference_steps=steps,
                    guidance_scale=cfg, height=size, width=size, generator=g).images[0]
         img.save(path)
+        print(f"  {label} {shot.id} ({time.time() - t0:.0f}s)", flush=True)
     (out / "config.json").write_text(json.dumps(log, indent=2))
     return log

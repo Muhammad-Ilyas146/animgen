@@ -31,14 +31,19 @@ from animgen.parser.schema import Storyboard
 ALL_STAGES = ("plain", "lora", "eval", "animate")
 
 
-def load_pipe(model="stable-diffusion-v1-5/stable-diffusion-v1-5", device="auto"):
-    from diffusers import StableDiffusionPipeline
+def load_pipe(model="stable-diffusion-v1-5/stable-diffusion-v1-5", device="auto",
+              scheduler="dpm"):
+    """scheduler: "dpm" (DPM-Solver++, good images in ~20 steps) or "default" (model's own)."""
+    from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.float16 if device == "cuda" else torch.float32
     pipe = StableDiffusionPipeline.from_pretrained(model, torch_dtype=dtype, safety_checker=None,
                                                    requires_safety_checker=False)
     pipe.set_progress_bar_config(disable=True)
+    if scheduler == "dpm":
+        pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+            pipe.scheduler.config, algorithm_type="dpmsolver++", use_karras_sigmas=True)
     return pipe.to(device)
 
 
@@ -114,18 +119,19 @@ def score(sb, img_dir) -> dict:
 
 
 def run(storyboard, out, pipe=None, model="stable-diffusion-v1-5/stable-diffusion-v1-5",
-        device="auto", stages=ALL_STAGES, size=512, steps=25, n_refs=8, keep=4, lora_steps=400,
+        device="auto", scheduler="dpm", stages=ALL_STAGES, size=512, steps=25, n_refs=8, keep=4, lora_steps=400,
         lora_rank=8, frames=8, anim_steps=None, anim_shots=None, fps=8, embed=None):
     sb = storyboard if isinstance(storyboard, Storyboard) else \
         Storyboard(**json.loads(Path(storyboard).read_text()))
     root = Path(out)
     root.mkdir(parents=True, exist_ok=True)
     (root / "storyboard.json").write_text(sb.model_dump_json(indent=2))
-    pipe = pipe or load_pipe(model, device)
+    pipe = pipe or load_pipe(model, device, scheduler)
     set_tokenizer(pipe.tokenizer)
     metrics_path = root / "metrics.json"
     metrics = json.loads(metrics_path.read_text()) if metrics_path.exists() else {}
-    metrics["settings"] = {"model": model, "size": size, "steps": steps, "refs": n_refs,
+    metrics["settings"] = {"model": model, "scheduler": type(pipe.scheduler).__name__,
+                           "size": size, "steps": steps, "refs": n_refs,
                            "keep": keep, "lora_steps": lora_steps, "lora_rank": lora_rank,
                            "frames": frames, "device": str(pipe.device)}
     timings = metrics.setdefault("seconds", {})
@@ -209,6 +215,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--model", default="stable-diffusion-v1-5/stable-diffusion-v1-5")
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--scheduler", default="dpm", choices=["dpm", "default"])
     ap.add_argument("--stages", default=",".join(ALL_STAGES))
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--steps", type=int, default=25)
@@ -227,7 +234,7 @@ def main(argv=None):
     if a.idea:
         from animgen.parser.llm_client import parse_storyboard
         sb = parse_storyboard(a.idea, api_key=os.environ["GEMINI_API_KEY"])
-    run(sb, a.out, model=a.model, device=a.device, stages=tuple(a.stages.split(",")),
+    run(sb, a.out, model=a.model, device=a.device, scheduler=a.scheduler, stages=tuple(a.stages.split(",")),
         size=a.size, steps=a.steps, n_refs=a.refs, keep=a.keep, lora_steps=a.lora_steps,
         lora_rank=a.lora_rank, frames=a.frames, anim_steps=a.anim_steps,
         anim_shots=a.anim_shots.split(",") if a.anim_shots else None)

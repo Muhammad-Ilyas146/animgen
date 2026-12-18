@@ -14,11 +14,11 @@ on:
         description: "Storyboard to animate"
         default: "sb02_fox"
       size:
-        default: "512"
+        default: "384"
       steps:
-        default: "25"
+        default: "20"
       lora_steps:
-        default: "400"
+        default: "300"
       frames:
         default: "8"
       animate:

@@ -62,7 +62,7 @@ def _encode(pipe, images, prompt, cfg):
 
 
 def train_character_lora(pipe, images, prompt, out_dir, cfg: LoraTrainConfig | None = None,
-                         adapter_name="character", log_every=50) -> dict:
+                         adapter_name="character", log_every=25) -> dict:
     """Train a LoRA on `images` for `prompt`, save it to out_dir, and leave the pipeline's
     UNet exactly as it was (the adapter is deleted after saving)."""
     from diffusers import DDPMScheduler

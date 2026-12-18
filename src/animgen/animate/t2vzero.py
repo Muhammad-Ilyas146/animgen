@@ -9,6 +9,7 @@ The character LoRAs stay active, so the same character appears across shots.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -90,7 +91,9 @@ def animate_storyboard(pipe, sb, out_dir, triggers=None, on_shot=None, frames=8,
                 continue
             if on_shot:
                 on_shot(shot)
+            t_start = time.time()
             imgs = animate_shot(vp, prompt, shot.camera, frames, base_seed + i, steps, cfg, size)
+            print(f"  animated {shot.id}: {frames} frames ({time.time() - t_start:.0f}s)", flush=True)
             d.mkdir(exist_ok=True)
             for k, im in enumerate(imgs):
                 im.save(d / f"frame_{k:02d}.png")

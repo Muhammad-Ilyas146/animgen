@@ -7,6 +7,8 @@ DINOv2, the same embedding used to score identity.
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 
 
@@ -21,10 +23,12 @@ def generate_candidates(pipe, sb, char, n=8, base_seed=1000, steps=25, cfg=7.5, 
     gen_device = "cpu" if pipe.device.type == "mps" else pipe.device.type
     images = []
     for i in range(n):
+        t0 = time.time()
         g = torch.Generator(gen_device).manual_seed(base_seed + i)
         images.append(pipe(reference_prompt(sb, char), negative_prompt=negative_prompt,
                            num_inference_steps=steps, guidance_scale=cfg, height=size,
                            width=size, generator=g).images[0])
+        print(f"  {char.id} candidate {i + 1}/{n} ({time.time() - t0:.0f}s)", flush=True)
     return images
 
 
