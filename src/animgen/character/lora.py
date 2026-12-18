@@ -106,7 +106,7 @@ def train_character_lora(pipe, images, prompt, out_dir, cfg: LoraTrainConfig | N
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
-        losses.append(float(loss))
+        losses.append(loss.item())
         if log_every and (step + 1) % log_every == 0:
             print(f"  lora {adapter_name} step {step + 1}/{cfg.steps} "
                   f"loss {np.mean(losses[-log_every:]):.4f} ({time.time() - t0:.0f}s)", flush=True)

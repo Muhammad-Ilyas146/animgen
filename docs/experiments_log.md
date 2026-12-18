@@ -37,3 +37,14 @@ Each entry: date, author, what changed, result, run ID where relevant.
 - Sweep on sb02_fox: s=0.4 is the only usable scale; s>=0.5 distorts the fox; close_up fails at all scales (tail only or toy-like)
 - Conclusion: text-only blob layouts give weak framing control and do not improve identity. Parked.
 - Next: character data + LoRA (Step 6, 7). Revisit ControlNet with depth/lineart derived from character reference images
+
+## 2026-12-18 | Ilyas | Step 6 and 7: character LoRA, Text2Video-Zero, end-to-end pipeline
+- Added character/references.py: 8 candidates per character from a character-sheet prompt, keep the 4 most alike (DINOv2 medoid + nearest neighbours)
+- Added character/lora.py: DreamBooth-style LoRA (rank 8, to_q/k/v/out, latents cached, flips), trigger word `zq<id>`, UNet restored after training
+- build_shot_prompt takes trigger words; they are never trimmed, and CLIPScore is computed on the trigger-free prompt
+- Added animate/t2vzero.py (Text2Video-Zero via diffusers, camera type -> motion field, t0/t1 scaled to the step count, DDIM) and animate/assemble.py (ping-pong, dissolves, MP4/GIF)
+- Added pipeline.py (resumable, CLI from storyboard or idea) and metrics.temporal_consistency
+- Tests: whole pipeline on a tiny random SD model (CPU, ~15 s), in CI
+- CPU run on GitHub Actions (384 px, DPM-Solver++ 20 steps, LoRA 300 steps): 75 s per image, 4.4 s per LoRA step.
+  sb02_fox reference selection: DINOv2 0.497 (8 candidates) -> 0.631 (4 kept). Run stopped before the LoRA evaluation finished
+- Next: LoRA vs baseline on all 61 shots and the animated film, on a GPU
